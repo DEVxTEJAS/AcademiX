@@ -1,0 +1,158 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id         String   @id @default(cuid())
+  regNumber  String   @unique
+  name       String?
+  premium    Boolean  @default(false)
+  isAdmin    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  sessions      Session[]
+  preferences   Preferences?
+  adUnlocks     AdUnlock[]
+  subscriptions Subscription[]
+  notifications Notification[]
+  resources     Resource[]       @relation("UploadedBy")
+  resourceReports ResourceReport[]
+}
+
+model Session {
+  id                 String   @id @default(cuid())
+  userId             String
+  encryptedCookies   String   @db.Text
+  expiresAt          DateTime
+  rememberMe         Boolean  @default(false)
+  keepMeLoggedIn     Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Preferences {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  theme              String   @default("system") // system | light | dark
+  attendanceGoal     Float    @default(75)
+  notifyAttendance   Boolean  @default(true)
+  notifyMarks        Boolean  @default(true)
+  notifyReminders    Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AdUnlock {
+  id           String   @id @default(cuid())
+  userId       String
+  unlockExpiry DateTime
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Subscription {
+  id         String   @id @default(cuid())
+  userId     String
+  plan       String
+  expiry     DateTime
+  externalId String?  @unique
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+enum NotificationType {
+  ATTENDANCE
+  MARKS
+  REMINDER
+  RESOURCE
+  SYSTEM
+}
+
+model Notification {
+  id        String             @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String             @db.Text
+  read      Boolean            @default(false)
+  createdAt DateTime           @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+}
+
+enum ResourceType {
+  PYQ
+  NOTES
+  CHEATSHEET
+  LAB_MANUAL
+  ASSIGNMENT
+  IMPORTANT_QUESTIONS
+  OTHER
+}
+
+enum ResourceStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Resource {
+  id          String         @id @default(cuid())
+  title       String
+  subject     String
+  semester    String
+  type        ResourceType
+  examType    String?
+  year        String?
+  faculty     String?
+  tags        String[]       @default([])
+  fileKey     String
+  fileUrl     String?
+  uploadedById String
+  status      ResourceStatus @default(PENDING)
+  downloads   Int            @default(0)
+  views       Int            @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  uploadedBy User @relation("UploadedBy", fields: [uploadedById], references: [id], onDelete: Cascade)
+  reports    ResourceReport[]
+
+  @@index([status])
+  @@index([subject, semester])
+}
+
+model ResourceReport {
+  id         String   @id @default(cuid())
+  resourceId String
+  reporterId String
+  reason     String   @db.Text
+  createdAt  DateTime @default(now())
+
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  reporter User     @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@index([resourceId])
+}
